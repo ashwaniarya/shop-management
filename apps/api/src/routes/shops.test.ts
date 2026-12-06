@@ -43,6 +43,139 @@ describe('shops router', () => {
     await prisma.shop.deleteMany({ where: { id: { in: shopIds } } });
   });
 
+  describe('multi-tenant isolation', () => {
+    let shopA: number;
+    let shopB: number;
+    let ownerAToken: string;
+    let ownerBToken: string;
+    let superAdminToken: string;
+
+    beforeAll(async () => {
+      const [shopAEntity, shopBEntity] = await Promise.all([
+        prisma.shop.create({ data: { name: `Shop A ${ts}` } }),
+        prisma.shop.create({ data: { name: `Shop B ${ts}` } }),
+      ]);
+      shopA = shopAEntity.id;
+      shopB = shopBEntity.id;
+      shopIds.push(shopA, shopB);
+
+      const [ownerA, ownerB, superAdmin] = await Promise.all([
+        createUserWithCredentials({ shopId: shopA, role: UserRole.OWNER, username: `owner-a-${ts}`, pin: '1111' }),
+        createUserWithCredentials({ shopId: shopB, role: UserRole.OWNER, username: `owner-b-${ts}`, pin: '2222' }),
+        createUserWithCredentials({
+          shopId: shopA,
+          role: UserRole.SUPER_ADMIN,
+          username: `super-admin-${ts}`,
+          pin: '9999',
+        }),
+      ]);
+
+      ownerAToken = tokenFor(ownerA);
+      ownerBToken = tokenFor(ownerB);
+      superAdminToken = tokenFor(superAdmin);
+    });
+
+    it('GET /shops returns only own shop for OWNER', async () => {
+      const responseA = await request(app).get('/api/v1/shops').set('Authorization', `Bearer ${ownerAToken}`);
+      expect(responseA.status).toBe(200);
+      expect(responseA.body.data).toHaveLength(1);
+      expect(responseA.body.data[0].id).toBe(shopA);
+
+      const responseB = await request(app).get('/api/v1/shops').set('Authorization', `Bearer ${ownerBToken}`);
+      expect(responseB.status).toBe(200);
+      expect(responseB.body.data).toHaveLength(1);
+      expect(responseB.body.data[0].id).toBe(shopB);
+    });
+
+    it('GET /shops returns all shops for SUPER_ADMIN', async () => {
+      const response = await request(app).get('/api/v1/shops').set('Authorization', `Bearer ${superAdminToken}`);
+      expect(response.status).toBe(200);
+      expect(response.body.data.length).toBeGreaterThanOrEqual(2);
+      expect(response.body.data.some((s: { id: number }) => s.id === shopA)).toBe(true);
+      expect(response.body.data.some((s: { id: number }) => s.id === shopB)).toBe(true);
+    });
+
+    it('GET /shops/:id returns 404 when OWNER accesses another shop', async () => {
+      const response = await request(app).get(`/api/v1/shops/${shopB}`).set('Authorization', `Bearer ${ownerAToken}`);
+      expect(response.status).toBe(404);
+    });
+
+    it('GET /shops/:id succeeds when OWNER accesses own shop', async () => {
+      const response = await request(app).get(`/api/v1/shops/${shopA}`).set('Authorization', `Bearer ${ownerAToken}`);
+      expect(response.status).toBe(200);
+      expect(response.body.id).toBe(shopA);
+    });
+
+    it('GET /shops/:id succeeds for SUPER_ADMIN accessing any shop', async () => {
+      const responseA = await request(app).get(`/api/v1/shops/${shopA}`).set('Authorization', `Bearer ${superAdminToken}`);
+      expect(responseA.status).toBe(200);
+      expect(responseA.body.id).toBe(shopA);
+
+      const responseB = await request(app).get(`/api/v1/shops/${shopB}`).set('Authorization', `Bearer ${superAdminToken}`);
+      expect(responseB.status).toBe(200);
+      expect(responseB.body.id).toBe(shopB);
+    });
+
+    it('PATCH /shops/:id returns 404 when OWNER tries to edit another shop', async () => {
+      const response = await request(app)
+        .patch(`/api/v1/shops/${shopB}`)
+        .set('Authorization', `Bearer ${ownerAToken}`)
+        .send({ phone: '+1234567890' });
+      expect(response.status).toBe(404);
+    });
+
+    it('PATCH /shops/:id succeeds when OWNER edits own shop', async () => {
+      const response = await request(app)
+        .patch(`/api/v1/shops/${shopA}`)
+        .set('Authorization', `Bearer ${ownerAToken}`)
+        .send({ phone: '+0987654321' });
+      expect(response.status).toBe(200);
+      expect(response.body.phone).toBe('+0987654321');
+    });
+
+    it('PATCH /shops/:id succeeds for SUPER_ADMIN editing any shop', async () => {
+      const response = await request(app)
+        .patch(`/api/v1/shops/${shopB}`)
+        .set('Authorization', `Bearer ${superAdminToken}`)
+        .send({ phone: '+1111111111' });
+      expect(response.status).toBe(200);
+      expect(response.body.phone).toBe('+1111111111');
+    });
+
+    it('POST /shops returns 403 for OWNER', async () => {
+      const response = await request(app)
+        .post('/api/v1/shops')
+        .set('Authorization', `Bearer ${ownerAToken}`)
+        .send({ name: `Unauthorized Shop ${ts}` });
+      expect(response.status).toBe(403);
+    });
+
+    it('POST /shops succeeds for SUPER_ADMIN', async () => {
+      const response = await request(app)
+        .post('/api/v1/shops')
+        .set('Authorization', `Bearer ${superAdminToken}`)
+        .send({ name: `Super Admin Shop ${ts}` });
+      expect(response.status).toBe(201);
+      shopIds.push(response.body.id);
+    });
+
+    it('DELETE /shops/:id returns 403 for OWNER', async () => {
+      const response = await request(app).delete(`/api/v1/shops/${shopA}`).set('Authorization', `Bearer ${ownerAToken}`);
+      expect(response.status).toBe(403);
+    });
+
+    it('DELETE /shops/:id succeeds for SUPER_ADMIN', async () => {
+      const testShop = await prisma.shop.create({ data: { name: `To Delete ${ts}` } });
+      shopIds.push(testShop.id);
+
+      const response = await request(app).delete(`/api/v1/shops/${testShop.id}`).set('Authorization', `Bearer ${superAdminToken}`);
+      expect(response.status).toBe(204);
+
+      const deleted = await prisma.shop.findUnique({ where: { id: testShop.id } });
+      expect(deleted?.isActive).toBe(false);
+    });
+  });
+
   it('runs a full create/read/update/delete cycle, asserting the Location header and envelope shape', async () => {
     const createResponse = await authApi
       .post('/api/v1/shops')

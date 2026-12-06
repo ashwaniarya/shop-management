@@ -115,4 +115,68 @@ describe('manufacturers router', () => {
     expect(second.status).toBe(409);
     expect(second.body.error.code).toBe('CONFLICT');
   });
+
+  describe('catalog edit authorization', () => {
+    let superAdminToken: string;
+    let manufacturerIdForTest: number;
+
+    beforeAll(async () => {
+      const superAdmin = await createUserWithCredentials({
+        shopId,
+        role: UserRole.SUPER_ADMIN,
+        username: `mfr-super-admin-${ts}`,
+        pin: '9999',
+      });
+      superAdminToken = tokenFor(superAdmin);
+
+      const manufacturer = await prisma.manufacturer.create({ data: { name: `Auth Test Mfr ${ts}` } });
+      manufacturerIdForTest = manufacturer.id;
+      manufacturerIds.push(manufacturerIdForTest);
+    });
+
+    it('POST /manufacturers succeeds for OWNER (catalog creation is open)', async () => {
+      const response = await authApi.post('/api/v1/manufacturers').send({ name: `Owner Created ${ts}` });
+      expect(response.status).toBe(201);
+      manufacturerIds.push(response.body.id);
+    });
+
+    it('PATCH /manufacturers/:id returns 403 for OWNER (catalog edits are SUPER_ADMIN only)', async () => {
+      const response = await authApi
+        .patch(`/api/v1/manufacturers/${manufacturerIdForTest}`)
+        .send({ name: 'Unauthorized Edit' });
+      expect(response.status).toBe(403);
+      expect(response.body.error.code).toBe('FORBIDDEN');
+    });
+
+    it('PATCH /manufacturers/:id succeeds for SUPER_ADMIN', async () => {
+      const response = await request(app)
+        .patch(`/api/v1/manufacturers/${manufacturerIdForTest}`)
+        .set('Authorization', `Bearer ${superAdminToken}`)
+        .send({ name: `Admin Edited ${ts}` });
+      expect(response.status).toBe(200);
+      expect(response.body.name).toBe(`Admin Edited ${ts}`);
+    });
+
+    it('DELETE /manufacturers/:id returns 403 for OWNER', async () => {
+      const testMfr = await prisma.manufacturer.create({ data: { name: `To Delete ${ts}` } });
+      manufacturerIds.push(testMfr.id);
+
+      const response = await authApi.delete(`/api/v1/manufacturers/${testMfr.id}`);
+      expect(response.status).toBe(403);
+      expect(response.body.error.code).toBe('FORBIDDEN');
+    });
+
+    it('DELETE /manufacturers/:id succeeds for SUPER_ADMIN', async () => {
+      const testMfr = await prisma.manufacturer.create({ data: { name: `To Delete 2 ${ts}` } });
+      manufacturerIds.push(testMfr.id);
+
+      const response = await request(app)
+        .delete(`/api/v1/manufacturers/${testMfr.id}`)
+        .set('Authorization', `Bearer ${superAdminToken}`);
+      expect(response.status).toBe(204);
+
+      const deleted = await prisma.manufacturer.findUnique({ where: { id: testMfr.id } });
+      expect(deleted?.isActive).toBe(false);
+    });
+  });
 });

@@ -7,7 +7,7 @@ import { buildMeta, toSkipTake } from '../lib/pagination';
 import { requireIdParam } from '../lib/params';
 import { prisma } from '../lib/prisma';
 import { serializeUser } from '../lib/serialize';
-import { requireRole, requireSameShop } from '../middleware/authorize';
+import { requireRole, requireSameShop, requireSuperAdmin } from '../middleware/authorize';
 import { getQuery, validate, validateQuery } from '../middleware/validate';
 import { hashPassword } from '../services/auth';
 import { NotFoundError } from '../services/errors';
@@ -19,13 +19,15 @@ export const shopsRouter = Router();
 shopsRouter.get(
   '/shops',
   validateQuery(paginationQuerySchema),
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req, res) => {
     const query = getQuery<typeof paginationQuerySchema._output>(res);
     const { skip, take } = toSkipTake(query);
+    const isSuperAdmin = req.user?.role === 'SUPER_ADMIN';
+    const where = isSuperAdmin ? {} : { id: req.user?.shopId };
 
     const [data, total] = await Promise.all([
-      prisma.shop.findMany({ skip, take, orderBy: { id: 'asc' } }),
-      prisma.shop.count(),
+      prisma.shop.findMany({ where, skip, take, orderBy: { id: 'asc' } }),
+      prisma.shop.count({ where }),
     ]);
 
     res.json({ data, meta: buildMeta(query, total) });
@@ -34,7 +36,7 @@ shopsRouter.get(
 
 shopsRouter.post(
   '/shops',
-  requireRole('OWNER'),
+  requireSuperAdmin(),
   validate(shopCreateSchema),
   asyncHandler(async (req, res) => {
     const shop = await prisma.shop.create({ data: req.body });
@@ -47,6 +49,10 @@ shopsRouter.get(
   '/shops/:id',
   asyncHandler(async (req, res) => {
     const id = requireIdParam(req.params.id);
+    const isSuperAdmin = req.user?.role === 'SUPER_ADMIN';
+    if (!isSuperAdmin && id !== req.user?.shopId) {
+      throw new NotFoundError(`Shop ${id} not found`);
+    }
     const shop = await requireShop(id);
 
     res.json(shop);
@@ -59,6 +65,10 @@ shopsRouter.patch(
   validate(shopUpdateSchema),
   asyncHandler(async (req, res) => {
     const id = requireIdParam(req.params.id);
+    const isSuperAdmin = req.user?.role === 'SUPER_ADMIN';
+    if (!isSuperAdmin && id !== req.user?.shopId) {
+      throw new NotFoundError(`Shop ${id} not found`);
+    }
     const shop = await prisma.shop.update({ where: { id }, data: req.body });
 
     res.json(shop);
@@ -67,7 +77,7 @@ shopsRouter.patch(
 
 shopsRouter.delete(
   '/shops/:id',
-  requireRole('OWNER'),
+  requireSuperAdmin(),
   asyncHandler(async (req, res) => {
     const id = requireIdParam(req.params.id);
     await prisma.shop.update({ where: { id }, data: { isActive: false } });
