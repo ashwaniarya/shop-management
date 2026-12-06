@@ -90,12 +90,14 @@ async function recordFailedLogin(userId: number): Promise<void> {
 }
 
 export async function login(username: string, password: string): Promise<{ token: string; user: AuthUser }> {
-  const user = await prisma.user.findUnique({ where: { username } });
+  const user = await prisma.user.findUnique({ where: { username }, include: { shop: true } });
   const passwordMatches = await verifyPassword(password, user?.passwordHash ?? THROWAWAY_HASH);
   const locked = user?.lockedUntil != null && user.lockedUntil.getTime() > Date.now();
+  const isSuperAdmin = user?.role === 'SUPER_ADMIN';
+  const shopInactive = user && !user.shop.isActive && !isSuperAdmin;
 
-  if (locked || !user || !user.passwordHash || !user.isActive || !passwordMatches) {
-    if (user?.passwordHash && user.isActive && !locked) {
+  if (locked || !user || !user.passwordHash || !user.isActive || shopInactive || !passwordMatches) {
+    if (user?.passwordHash && user.isActive && !locked && !shopInactive) {
       await recordFailedLogin(user.id);
     }
     throw new UnauthorizedError(INVALID_CREDENTIALS_MESSAGE);
@@ -116,8 +118,10 @@ export async function login(username: string, password: string): Promise<{ token
 
 // Replaces a PIN hash with a password and opens a session. The upgrade token is the proof.
 export async function upgradePassword(userId: number, password: string): Promise<{ token: string; user: AuthUser }> {
-  const user = await prisma.user.findUnique({ where: { id: userId } });
-  if (!user || !user.isActive || !user.mustChangePassword) {
+  const user = await prisma.user.findUnique({ where: { id: userId }, include: { shop: true } });
+  const isSuperAdmin = user?.role === 'SUPER_ADMIN';
+  const shopInactive = user && !user.shop.isActive && !isSuperAdmin;
+  if (!user || !user.isActive || shopInactive || !user.mustChangePassword) {
     throw new UnauthorizedError('Password upgrade is invalid or expired');
   }
 

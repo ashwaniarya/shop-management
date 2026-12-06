@@ -5,7 +5,7 @@ import { asyncHandler } from '../lib/asyncHandler';
 import { buildMeta, toSkipTake } from '../lib/pagination';
 import { requireIdParam } from '../lib/params';
 import { prisma } from '../lib/prisma';
-import { requireRole } from '../middleware/authorize';
+import { requireRole, requireSuperAdmin } from '../middleware/authorize';
 import { getQuery, validate, validateQuery } from '../middleware/validate';
 import { NotFoundError } from '../services/errors';
 
@@ -53,7 +53,7 @@ manufacturersRouter.get(
 
 manufacturersRouter.patch(
   '/manufacturers/:id',
-  requireRole('OWNER', 'MANAGER'),
+  requireSuperAdmin(),
   validate(manufacturerUpdateSchema),
   asyncHandler(async (req, res) => {
     const id = requireIdParam(req.params.id);
@@ -65,7 +65,7 @@ manufacturersRouter.patch(
 
 manufacturersRouter.delete(
   '/manufacturers/:id',
-  requireRole('OWNER', 'MANAGER'),
+  requireSuperAdmin(),
   asyncHandler(async (req, res) => {
     const id = requireIdParam(req.params.id);
     await prisma.manufacturer.update({ where: { id }, data: { isActive: false } });

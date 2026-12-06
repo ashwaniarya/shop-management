@@ -12,6 +12,7 @@ import { LoadingRow } from '@/components/ui/LoadingRow';
 import { Pagination } from '@/components/ui/Pagination';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Table, Td, Th, Tr } from '@/components/ui/Table';
+import { useAuth } from '@/context/AuthContext';
 import { useShop } from '@/context/ShopContext';
 import { usePaginatedList } from '@/hooks/usePaginatedList';
 import { listShops, softDeleteShop, updateShop } from '@/lib/api';
@@ -30,6 +31,8 @@ export function ShopsTable({ onManageUsers }: { onManageUsers: (shop: Shop) => v
   const { data: shops, meta, isLoading, error, page, setPage, refetch } = usePaginatedList(fetchPage);
   const { refreshShops } = useShop();
   const visibleRows = filterByActiveState(shops, activeFilter);
+  const { user } = useAuth();
+  const isSuperAdmin = user?.role === 'SUPER_ADMIN';
 
   // Every shop mutation refreshes both this table AND the app-wide shop context,
   // so the header's shop selector reflects renames/adds/deactivations immediately.
@@ -49,9 +52,11 @@ export function ShopsTable({ onManageUsers }: { onManageUsers: (shop: Shop) => v
           <span className="text-xs font-medium text-ink-300">Status</span>
           <SegmentedControl label="Status filter" options={ACTIVE_FILTER_OPTIONS} value={activeFilter} onChange={setActiveFilter} />
         </div>
-        <Button variant="primary" size="sm" onClick={() => setDialogTarget('new')}>
-          Add shop
-        </Button>
+        {isSuperAdmin && (
+          <Button variant="primary" size="sm" onClick={() => setDialogTarget('new')}>
+            Add shop
+          </Button>
+        )}
       </div>
 
       <Table>
@@ -96,14 +101,18 @@ export function ShopsTable({ onManageUsers }: { onManageUsers: (shop: Shop) => v
                     <Button variant="secondary" size="sm" onClick={() => onManageUsers(shop)}>
                       Users
                     </Button>
-                    <Button variant="ghost" size="sm" onClick={() => setDialogTarget(shop)}>
-                      Edit
-                    </Button>
-                    <ActivationAction
-                      isActive={shop.isActive}
-                      onDeactivate={() => softDeleteShop(shop.id).then(handleShopsMutated)}
-                      onReactivate={() => updateShop(shop.id, { isActive: true }).then(handleShopsMutated)}
-                    />
+                    {isSuperAdmin && (
+                      <>
+                        <Button variant="ghost" size="sm" onClick={() => setDialogTarget(shop)}>
+                          Edit
+                        </Button>
+                        <ActivationAction
+                          isActive={shop.isActive}
+                          onDeactivate={() => softDeleteShop(shop.id).then(handleShopsMutated)}
+                          onReactivate={() => updateShop(shop.id, { isActive: true }).then(handleShopsMutated)}
+                        />
+                      </>
+                    )}
                   </span>
                 </Td>
               </Tr>

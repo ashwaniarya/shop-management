@@ -25,7 +25,7 @@ import {
   serializePartFitment,
   serializeSupplierPart,
 } from '../lib/serialize';
-import { requireRole } from '../middleware/authorize';
+import { requireRole, requireSuperAdmin } from '../middleware/authorize';
 import { ForbiddenError } from '../services/errors';
 import { getQuery, validate, validateQuery } from '../middleware/validate';
 import { NotFoundError } from '../services/errors';
@@ -196,8 +196,10 @@ partsRouter.get(
     }
 
     if (include.has('inventory')) {
+      const isSuperAdmin = req.user?.role === 'SUPER_ADMIN';
+      const inventoryWhere = isSuperAdmin ? { partId: id } : { partId: id, shopId: req.user?.shopId };
       const inventoryItems = await prisma.inventoryItem.findMany({
-        where: { partId: id },
+        where: inventoryWhere,
         include: { shop: true },
         orderBy: { id: 'asc' },
       });
@@ -213,7 +215,7 @@ partsRouter.get(
 
 partsRouter.patch(
   '/parts/:id',
-  requireRole('OWNER', 'MANAGER'),
+  requireSuperAdmin(),
   validate(partUpdateSchema),
   asyncHandler(async (req, res) => {
     const id = requireIdParam(req.params.id);
@@ -247,7 +249,7 @@ partsRouter.patch(
 
 partsRouter.delete(
   '/parts/:id',
-  requireRole('OWNER', 'MANAGER'),
+  requireSuperAdmin(),
   asyncHandler(async (req, res) => {
     const id = requireIdParam(req.params.id);
     await prisma.part.update({ where: { id }, data: { isActive: false } });
@@ -278,7 +280,7 @@ partsRouter.get(
 
 partsRouter.post(
   '/parts/:id/fitments',
-  requireRole('OWNER', 'MANAGER'),
+  requireSuperAdmin(),
   validate(partFitmentCreateSchema),
   asyncHandler(async (req, res) => {
     const partId = requireIdParam(req.params.id);
@@ -309,7 +311,7 @@ partsRouter.post(
 
 partsRouter.delete(
   '/parts/:id/fitments/:fitmentId',
-  requireRole('OWNER', 'MANAGER'),
+  requireSuperAdmin(),
   asyncHandler(async (req, res) => {
     const partId = requireIdParam(req.params.id);
     const fitmentId = requireIdParam(req.params.fitmentId, 'fitmentId');
@@ -347,7 +349,7 @@ partsRouter.get(
 
 partsRouter.post(
   '/parts/:id/cross-references',
-  requireRole('OWNER', 'MANAGER'),
+  requireSuperAdmin(),
   validate(partCrossReferenceCreateSchema),
   asyncHandler(async (req, res) => {
     const partId = requireIdParam(req.params.id);
@@ -373,7 +375,7 @@ partsRouter.post(
 
 partsRouter.delete(
   '/parts/:id/cross-references/:crossRefId',
-  requireRole('OWNER', 'MANAGER'),
+  requireSuperAdmin(),
   asyncHandler(async (req, res) => {
     const partId = requireIdParam(req.params.id);
     const crossRefId = requireIdParam(req.params.crossRefId, 'crossRefId');
@@ -411,7 +413,7 @@ partsRouter.get(
 
 partsRouter.post(
   '/parts/:id/suppliers',
-  requireRole('OWNER', 'MANAGER'),
+  requireSuperAdmin(),
   validate(supplierPartCreateSchema),
   asyncHandler(async (req, res) => {
     const partId = requireIdParam(req.params.id);
@@ -442,7 +444,7 @@ partsRouter.post(
 
 partsRouter.patch(
   '/parts/:id/suppliers/:supplierPartId',
-  requireRole('OWNER', 'MANAGER'),
+  requireSuperAdmin(),
   validate(supplierPartUpdateSchema),
   asyncHandler(async (req, res) => {
     const partId = requireIdParam(req.params.id);
@@ -471,7 +473,7 @@ partsRouter.patch(
 
 partsRouter.delete(
   '/parts/:id/suppliers/:supplierPartId',
-  requireRole('OWNER', 'MANAGER'),
+  requireSuperAdmin(),
   asyncHandler(async (req, res) => {
     const partId = requireIdParam(req.params.id);
     const supplierPartId = requireIdParam(req.params.supplierPartId, 'supplierPartId');

@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { passwordSchema } from './authPolicy';
 
-export const userRoleSchema = z.enum(['OWNER', 'MANAGER', 'STAFF']);
+export const userRoleSchema = z.enum(['OWNER', 'MANAGER', 'STAFF', 'SUPER_ADMIN']);
 export type UserRole = z.infer<typeof userRoleSchema>;
 
 export const userSchema = z.object({
