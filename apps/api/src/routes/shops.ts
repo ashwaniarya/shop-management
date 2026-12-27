@@ -3,6 +3,7 @@ import { Router } from 'express';
 
 import { requireShop } from '../lib/assertExists';
 import { asyncHandler } from '../lib/asyncHandler';
+import { assertNewShopsAllowed } from '../lib/newShops';
 import { buildMeta, toSkipTake } from '../lib/pagination';
 import { requireIdParam } from '../lib/params';
 import { prisma } from '../lib/prisma';
@@ -37,6 +38,7 @@ shopsRouter.post(
   requireRole('OWNER'),
   validate(shopCreateSchema),
   asyncHandler(async (req, res) => {
+    assertNewShopsAllowed();
     const shop = await prisma.shop.create({ data: req.body });
 
     res.status(201).set('Location', `/api/v1/shops/${shop.id}`).json(shop);

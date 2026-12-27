@@ -11,6 +11,7 @@ import {
 } from '../lib/authCookies';
 import { authenticate } from '../middleware/authenticate';
 import { validate } from '../middleware/validate';
+import { assertNewShopsAllowed } from '../lib/newShops';
 import { prisma } from '../lib/prisma';
 import { createShopWithOwner, login, upgradePassword, verifyUpgradeToken } from '../services/auth';
 import { MustChangePasswordError, UnauthorizedError } from '../services/errors';
@@ -66,6 +67,7 @@ authRouter.post(
   registerLimiter,
   validate(registerSchema),
   asyncHandler(async (req, res) => {
+    assertNewShopsAllowed();
     const { token, user } = await createShopWithOwner(req.body);
     res.cookie(sessionCookieName, token, sessionCookieOptions());
     res.status(201).json({ user });
