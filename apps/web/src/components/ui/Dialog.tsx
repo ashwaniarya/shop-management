@@ -81,7 +81,7 @@ export function Dialog({
         aria-labelledby={titleId}
         tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
-        className="w-full max-w-md rounded-md border border-ink-700 bg-ink-900 p-5 shadow-2xl outline-none"
+        className="max-h-full w-full max-w-md overflow-y-auto rounded-md border border-ink-700 bg-ink-900 p-5 shadow-2xl outline-none"
       >
         <div className="mb-4 flex items-center justify-between">
           <h2 id={titleId} className="font-display text-lg font-semibold tracking-wide text-ink-50 uppercase">
