@@ -2,7 +2,7 @@
 
 A mobile-first, multi-tenant management system for small shops — first use case: a vehicle spare-parts counter. Catalog, inventory ledger, roles, and a point-of-sale that prints a receipt, all built to run fast on a phone.
 
-**🔗 Live demo: https://web-production-a1b81.up.railway.app** — [**sign up**](https://web-production-a1b81.up.railway.app/register) to create your own shop, or explore the demo account `owner` / `4268`.
+New shops are closed by default. Set ALLOW_NEW_SHOPS=true on the api to open sign-up.
 
 ## Features
 
@@ -10,7 +10,7 @@ A mobile-first, multi-tenant management system for small shops — first use cas
 - 🔐 **Auth + RBAC** — sign in with Google (OAuth 2.0 + OIDC) or username + PIN; OWNER / MANAGER / STAFF, every request scoped to the user's shop
 - 🧾 **Point of sale** — search → cart → atomic, gapless-numbered invoice → printable receipt; stock decrements through the ledger
 - 📦 **Catalog & inventory** — parts, fitment, cross-references, grades & copy families, per-shop selling price, a signed stock ledger
-- 🆕 **Self-service sign-up** — anyone can register and get a fresh shop with an owner account
+- 🆕 **Self-service sign-up** — creates a fresh shop with an owner account, only when `ALLOW_NEW_SHOPS=true`
 - 🌐 **Social login** — Authorization Code + PKCE via an OpenID-certified library; owners sign in with Google, counter staff keep the fast PIN ([setup](docs/oauth-setup.md))
 
 ## Stack

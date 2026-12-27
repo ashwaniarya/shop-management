@@ -102,6 +102,12 @@ paths:
                 $ref: '#/components/schemas/LoginResponse'
         '400':
           $ref: '#/components/responses/ValidationError'
+        '403':
+          description: New shops are closed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '409':
           description: The requested username is already taken.
         '429':
@@ -1456,6 +1462,12 @@ paths:
                 $ref: '#/components/schemas/Shop'
         '400':
           $ref: '#/components/responses/ValidationError'
+        '403':
+          description: New shops are closed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/shops/{id}:
     parameters:
       - $ref: '#/components/parameters/IdParam'

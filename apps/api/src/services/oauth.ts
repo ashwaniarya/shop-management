@@ -4,6 +4,7 @@ import { Prisma, UserRole } from '@prisma/client';
 // CommonJS module cannot otherwise reference.
 import type * as OpenIdClient from 'openid-client' with { 'resolution-mode': 'import' };
 
+import { assertNewShopsAllowed } from '../lib/newShops';
 import { prisma } from '../lib/prisma';
 import type { OAuthProviderConfig } from '../lib/oauthProviders';
 import { UnauthorizedError } from './errors';
@@ -256,6 +257,8 @@ export async function signInWithOAuthProfile(
       return recoverFromIdentityRace(providerId, profile.providerUserId, error);
     }
   }
+
+  assertNewShopsAllowed();
 
   // verifiedEmail is unique and still belongs to the previous owner.
   const newOwnerVerifiedEmail = emailClaimedByAnotherSubject ? null : verifiedEmail;
