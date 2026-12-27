@@ -30,7 +30,7 @@
     "openid-client": "6",
     "swagger-ui-express": "^5.0.1",
     "yaml": "^2.6.0",
-    "zod": "^4.4.3"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@types/cookie-parser": "^1.4.10",
