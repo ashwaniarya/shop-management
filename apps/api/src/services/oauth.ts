@@ -135,9 +135,13 @@ function toAuthUser(user: { id: number; shopId: number; name: string; role: User
   return { id: user.id, shopId: user.shopId, name: user.name, role: user.role };
 }
 
-function assertAccountActive(user: { isActive: boolean }): void {
+function assertAccountActive(user: { isActive: boolean; role: UserRole; shop: { isActive: boolean } }): void {
   if (!user.isActive) {
     throw new UnauthorizedError('This account has been deactivated');
+  }
+  const isSuperAdmin = user.role === 'SUPER_ADMIN';
+  if (!user.shop.isActive && !isSuperAdmin) {
+    throw new UnauthorizedError('This shop has been deactivated');
   }
 }
 
@@ -148,6 +152,7 @@ function signInAs(user: {
   role: UserRole;
   isActive: boolean;
   tokenVersion: number;
+  shop: { isActive: boolean };
 }): {
   token: string;
   user: AuthUser;
@@ -189,6 +194,7 @@ async function createShopWithOAuthOwner(providerId: string, profile: OAuthProfil
           create: { provider: providerId, providerUserId: profile.providerUserId, email: profile.email },
         },
       },
+      include: { shop: true },
     });
   });
 }
@@ -196,7 +202,7 @@ async function createShopWithOAuthOwner(providerId: string, profile: OAuthProfil
 async function findUserByIdentity(providerId: string, providerUserId: string) {
   const identity = await prisma.userIdentity.findUnique({
     where: { provider_providerUserId: { provider: providerId, providerUserId } },
-    include: { user: true },
+    include: { user: { include: { shop: true } } },
   });
   return identity?.user;
 }
@@ -235,7 +241,7 @@ export async function signInWithOAuthProfile(
   const userWithSameEmail = verifiedEmail
     ? await prisma.user.findUnique({
         where: { verifiedEmail },
-        include: { identities: { where: { provider: providerId }, select: { id: true } } },
+        include: { shop: true, identities: { where: { provider: providerId }, select: { id: true } } },
       })
     : null;
 

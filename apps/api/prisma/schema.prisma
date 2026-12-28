@@ -7,10 +7,13 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// SUPER_ADMIN: platform administrator (product owner) who can manage all shops.
+// All users including SUPER_ADMIN have a home shop (shop_id), so login and JWT are unchanged.
 enum UserRole {
   OWNER
   MANAGER
   STAFF
+  SUPER_ADMIN
 }
 
 enum RefType {
@@ -287,6 +290,9 @@ model User {
   identities   UserIdentity[]
 
   @@index([shopId])
+  // NOTE: One active OWNER per shop is enforced by a partial unique index added via
+  // raw SQL in the migration (Prisma's @@unique doesn't support WHERE clauses).
+  // Review generated migrations: this index must never be dropped.
   @@map("app_user")
 }
 

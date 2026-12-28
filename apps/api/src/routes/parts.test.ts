@@ -1120,4 +1120,130 @@ describe('parts router', () => {
       expect(response.body.error.code).toBe('FORBIDDEN');
     });
   });
+
+  describe('multi-tenant isolation and SUPER_ADMIN', () => {
+    let shopA: number;
+    let shopB: number;
+    let partId: number;
+    let ownerAToken: string;
+    let ownerBToken: string;
+    let superAdminToken: string;
+
+    beforeAll(async () => {
+      const [shopAEntity, shopBEntity] = await Promise.all([
+        prisma.shop.create({ data: { name: `Isolation Shop A ${ts}` } }),
+        prisma.shop.create({ data: { name: `Isolation Shop B ${ts}` } }),
+      ]);
+      shopA = shopAEntity.id;
+      shopB = shopBEntity.id;
+
+      const part = await createPartFixture(prisma, manufacturerId, categoryId, `Isolation ${ts}`);
+      partId = part.id;
+      partIds.push(partId);
+
+      await Promise.all([
+        prisma.inventoryItem.create({
+          data: { shopId: shopA, partId, quantityOnHand: 10, costPrice: 100, sellingPrice: 150 },
+        }),
+        prisma.inventoryItem.create({
+          data: { shopId: shopB, partId, quantityOnHand: 20, costPrice: 200, sellingPrice: 250 },
+        }),
+      ]);
+
+      const [ownerA, ownerB, superAdmin] = await Promise.all([
+        createUserWithCredentials({ shopId: shopA, role: UserRole.OWNER, username: `parts-owner-a-${ts}`, pin: '1111' }),
+        createUserWithCredentials({ shopId: shopB, role: UserRole.OWNER, username: `parts-owner-b-${ts}`, pin: '2222' }),
+        createUserWithCredentials({
+          shopId: shopA,
+          role: UserRole.SUPER_ADMIN,
+          username: `parts-super-admin-${ts}`,
+          pin: '9999',
+        }),
+      ]);
+
+      ownerAToken = tokenFor(ownerA);
+      ownerBToken = tokenFor(ownerB);
+      superAdminToken = tokenFor(superAdmin);
+    });
+
+    afterAll(async () => {
+      await prisma.inventoryItem.deleteMany({ where: { partId } });
+      await prisma.user.deleteMany({ where: { shopId: { in: [shopA, shopB] } } });
+      await prisma.shop.deleteMany({ where: { id: { in: [shopA, shopB] } } });
+    });
+
+    it('GET /parts/:id?include=inventory returns only own shop inventory for OWNER', async () => {
+      const responseA = await request(app)
+        .get(`/api/v1/parts/${partId}`)
+        .query({ include: 'inventory' })
+        .set('Authorization', `Bearer ${ownerAToken}`);
+
+      expect(responseA.status).toBe(200);
+      expect(responseA.body.inventory).toHaveLength(1);
+      expect(responseA.body.inventory[0].shopId).toBe(shopA);
+      expect(responseA.body.inventory[0].costPrice).toBe('100.00');
+
+      const responseB = await request(app)
+        .get(`/api/v1/parts/${partId}`)
+        .query({ include: 'inventory' })
+        .set('Authorization', `Bearer ${ownerBToken}`);
+
+      expect(responseB.status).toBe(200);
+      expect(responseB.body.inventory).toHaveLength(1);
+      expect(responseB.body.inventory[0].shopId).toBe(shopB);
+      expect(responseB.body.inventory[0].costPrice).toBe('200.00');
+    });
+
+    it('GET /parts/:id?include=inventory returns all shops inventory for SUPER_ADMIN', async () => {
+      const response = await request(app)
+        .get(`/api/v1/parts/${partId}`)
+        .query({ include: 'inventory' })
+        .set('Authorization', `Bearer ${superAdminToken}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body.inventory).toHaveLength(2);
+      expect(response.body.inventory.some((inv: { shopId: number }) => inv.shopId === shopA)).toBe(true);
+      expect(response.body.inventory.some((inv: { shopId: number }) => inv.shopId === shopB)).toBe(true);
+    });
+
+    it('PATCH /parts/:id returns 403 for OWNER', async () => {
+      const response = await request(app)
+        .patch(`/api/v1/parts/${partId}`)
+        .set('Authorization', `Bearer ${ownerAToken}`)
+        .send({ name: 'Unauthorized Edit' });
+      expect(response.status).toBe(403);
+    });
+
+    it('PATCH /parts/:id succeeds for SUPER_ADMIN', async () => {
+      const response = await request(app)
+        .patch(`/api/v1/parts/${partId}`)
+        .set('Authorization', `Bearer ${superAdminToken}`)
+        .send({ name: `Authorized Edit ${ts}` });
+      expect(response.status).toBe(200);
+      expect(response.body.name).toBe(`Authorized Edit ${ts}`);
+    });
+
+    it('DELETE /parts/:id returns 403 for OWNER', async () => {
+      const testPart = await createPartFixture(prisma, manufacturerId, categoryId, `To Delete ${ts}`);
+      partIds.push(testPart.id);
+
+      const response = await request(app)
+        .delete(`/api/v1/parts/${testPart.id}`)
+        .set('Authorization', `Bearer ${ownerAToken}`);
+      expect(response.status).toBe(403);
+    });
+
+    it('DELETE /parts/:id succeeds for SUPER_ADMIN', async () => {
+      const testPart = await createPartFixture(prisma, manufacturerId, categoryId, `To Delete 2 ${ts}`);
+      partIds.push(testPart.id);
+
+      const response = await request(app)
+        .delete(`/api/v1/parts/${testPart.id}`)
+        .set('Authorization', `Bearer ${superAdminToken}`);
+      expect(response.status).toBe(204);
+
+      const deleted = await prisma.part.findUnique({ where: { id: testPart.id } });
+      expect(deleted?.isActive).toBe(false);
+    });
+  });
 });

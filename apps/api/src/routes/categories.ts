@@ -9,7 +9,7 @@ import { buildMeta, toSkipTake } from '../lib/pagination';
 import { requireIdParam } from '../lib/params';
 import { prisma } from '../lib/prisma';
 import { booleanQueryParam } from '../lib/queryBoolean';
-import { requireRole } from '../middleware/authorize';
+import { requireRole, requireSuperAdmin } from '../middleware/authorize';
 import { getQuery, validate, validateQuery } from '../middleware/validate';
 import { ConflictError, NotFoundError } from '../services/errors';
 
@@ -97,7 +97,7 @@ categoriesRouter.get(
 
 categoriesRouter.patch(
   '/categories/:id',
-  requireRole('OWNER', 'MANAGER'),
+  requireSuperAdmin(),
   validate(categoryUpdateSchema),
   asyncHandler(async (req, res) => {
     const id = requireIdParam(req.params.id);
@@ -111,7 +111,7 @@ categoriesRouter.patch(
 
 categoriesRouter.delete(
   '/categories/:id',
-  requireRole('OWNER', 'MANAGER'),
+  requireSuperAdmin(),
   asyncHandler(async (req, res) => {
     const id = requireIdParam(req.params.id);
     const category = await prisma.category.findUnique({ where: { id } });
