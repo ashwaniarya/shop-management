@@ -29,8 +29,11 @@ cp .env.example apps/api/.env
 pnpm --filter api db:migrate
 pnpm --filter api db:seed
 pnpm dev              # api on :4000 (Swagger at /docs), web on :3000
-pnpm test             # shared + api + web
+pnpm test             # shared + api + web (needs db:up)
 ```
+
+API tests never use `DATABASE_URL`. They create and migrate their own `shop_test` database on the
+local PostgreSQL. Set `TEST_DATABASE_URL` to use another one (e.g. in CI); its name must end in `_test`.
 
 ### Demo logins (local seed)
 
