@@ -56,7 +56,8 @@ export function PosCartTable({ cart, dispatch }: PosCartTableProps) {
           <Th align="right">Qty</Th>
           <Th align="right">Unit price</Th>
           <Th align="right">Line total</Th>
-          <Th>
+          {/* relative keeps the absolutely positioned sr-only label inside the table's scroll area */}
+          <Th className="relative">
             <span className="sr-only">Remove</span>
           </Th>
         </tr>
